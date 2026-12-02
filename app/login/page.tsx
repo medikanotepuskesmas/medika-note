@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
@@ -17,33 +16,36 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
       });
 
-      if (error) {
-        toast.error('Login gagal: ' + error.message);
+      const result = await res.json();
+
+      if (!res.ok) {
+        toast.error(result.error || 'Login gagal. Periksa kembali email dan password Anda.');
         setLoading(false);
         return;
       }
 
       // Cek apakah akun sedang diblokir oleh Admin
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single();
-
-      if (profile && profile.is_blocked) {
-        await supabase.auth.signOut();
+      if (result.user?.is_blocked || result.user?.isBlocked) {
         toast.error('Akun Anda telah DIBLOKIR oleh Admin. Hubungi penanggung jawab!');
         setLoading(false);
         return;
       }
 
-      toast.success(`Selamat datang, ${profile?.nama || 'Pengguna'}!`);
-      
+      // Simpan sesi user di localStorage agar mudah dibaca oleh Sidebar & Dashboard
+      if (result.user) {
+        localStorage.setItem('medika_user', JSON.stringify(result.user));
+      }
+
+      toast.success(`Selamat datang, ${result.user?.nama || result.user?.name || 'Pengguna'}!`);
+
       // MENGARAHKAN LANGSUNG KE DASHBOARD UTAMA BERANDA
       router.push('/');
       router.refresh();

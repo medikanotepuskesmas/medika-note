@@ -1,8 +1,8 @@
 'use client';
 
+import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import Sidebar from '@/components/Sidebar';
-import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 
@@ -14,15 +14,18 @@ export default function TerdataEKonseling() {
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [printDateTime, setPrintDateTime] = useState<string>('');
 
-  // Fungsi Hapus Data (Khusus Admin / Pengelola Data)
+  // Fungsi Hapus Data (Via API Prisma / Railway)
   const handleDeleteItem = async (id: string, namaPasien: string) => {
     if (!confirm(`Apakah Anda yakin ingin menghapus data e-Konseling pasien "${namaPasien}"?`)) return;
 
     try {
-      const { error } = await supabase.from('EKonseling').delete().eq('id', id);
+      const res = await fetch(`/api/e-konseling?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const result = await res.json();
 
-      if (error) {
-        toast.error('Gagal menghapus data: ' + error.message);
+      if (!res.ok) {
+        toast.error('Gagal menghapus data: ' + (result.error || 'Terjadi kesalahan server'));
       } else {
         toast.success('Data e-Konseling berhasil dihapus!');
         setDataList(dataList.filter((item) => item.id !== id));
@@ -32,29 +35,32 @@ export default function TerdataEKonseling() {
     }
   };
 
-  // Ambil Data Sesuai Filter Tanggal
+  // Ambil Data Sesuai Filter Tanggal (Via API Prisma / Railway)
   const handleViewData = async () => {
     setLoading(true);
     setHasSearched(true);
 
     try {
-      const { data, error } = await supabase.from('EKonseling').select('*');
+      const res = await fetch('/api/e-konseling');
+      const data = await res.json();
 
-      if (error) {
-        toast.error('Gagal mengambil data: ' + error.message);
+      if (!res.ok) {
+        toast.error('Gagal mengambil data: ' + (data.error || 'Terjadi kesalahan server'));
       } else {
-        let result = data || [];
+        let result = Array.isArray(data) ? data : data.data || [];
 
         if (startDate) {
-          result = result.filter((item) => {
-            const itemDate = item.tglKonseling || item.tgl || item.tanggal || item.created_at;
-            return itemDate && itemDate >= startDate;
+          result = result.filter((item: any) => {
+            const itemDate = item.tglKonseling || item.tgl || item.tanggal || item.createdAt || item.created_at;
+            if (!itemDate) return false;
+            const formattedItemDate = new Date(itemDate).toISOString().split('T')[0];
+            return formattedItemDate >= startDate;
           });
         }
 
-        result.sort((a, b) => {
-          const dateA = new Date(a.tglKonseling || a.tgl || a.tanggal || a.created_at || 0).getTime();
-          const dateB = new Date(b.tglKonseling || b.tgl || b.tanggal || b.created_at || 0).getTime();
+        result.sort((a: any, b: any) => {
+          const dateA = new Date(a.tglKonseling || a.tgl || a.tanggal || a.createdAt || a.created_at || 0).getTime();
+          const dateB = new Date(b.tglKonseling || b.tgl || b.tanggal || b.createdAt || b.created_at || 0).getTime();
           return dateB - dateA;
         });
 
@@ -93,10 +99,14 @@ export default function TerdataEKonseling() {
     return `${datePart}, ${hours}:${minutesStr} ${ampm}`;
   };
 
-  // Fungsi Cetak PDF
+  // Fungsi Cetak Individual dengan Nama File Otomatis
   const handlePrintIndividual = (item: any) => {
     setSelectedItem(item);
     setPrintDateTime(getCurrentFormattedDateTime());
+
+    const namaPasien = (item.namaPasien || item.nama || 'Pasien').replace(/[^a-zA-Z0-9]/g, '_');
+    document.title = `${namaPasien}_E-Konseling`;
+
     setTimeout(() => {
       window.print();
     }, 300);
@@ -128,18 +138,18 @@ export default function TerdataEKonseling() {
       `}</style>
 
       {/* 1. LAYOUT WEBSITE (Disembunyikan Total Saat Print) */}
-      <div className="flex min-h-screen bg-slate-100 print:hidden">
+      <div className="flex flex-col md:flex-row min-h-screen bg-slate-100 overflow-x-hidden print:hidden">
         <Sidebar />
 
-        <main className="flex-1 p-4 pt-24 md:p-8 max-w-6xl mx-auto space-y-6">
-          <div className="bg-white rounded-xl shadow-md p-6 border border-slate-200">
-            <h1 className="text-xl font-bold text-slate-800 mb-4 border-b border-slate-100 pb-3">
+        <main className="flex-1 p-3 pt-20 md:p-8 w-full max-w-full md:max-w-6xl mx-auto space-y-6 box-border">
+          <div className="bg-white rounded-xl shadow-md p-4 md:p-6 border border-slate-200 w-full">
+            <h1 className="text-lg md:text-xl font-bold text-slate-800 mb-4 border-b border-slate-100 pb-3">
               Rekapitulasi Data e-Konseling Pasien
             </h1>
 
             <div className="flex flex-col md:flex-row items-end justify-between gap-4">
               <div className="w-full md:w-1/3">
-                <label className="block text-sm font-semibold mb-1 text-slate-700">
+                <label className="block text-xs md:text-sm font-semibold mb-1 text-slate-700">
                   Mulai Tgl
                 </label>
                 <input
@@ -154,7 +164,7 @@ export default function TerdataEKonseling() {
                 <button
                   onClick={handleViewData}
                   disabled={loading}
-                  className="flex-1 md:flex-none px-6 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-md shadow transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex-1 md:flex-none px-5 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-md shadow transition disabled:opacity-50 flex items-center justify-center gap-2 text-xs md:text-sm"
                 >
                   <i className="fa-solid fa-eye"></i>
                   <span>{loading ? 'Memuat...' : 'VIEW'}</span>
@@ -162,7 +172,7 @@ export default function TerdataEKonseling() {
 
                 <button
                   onClick={handleDownloadExcel}
-                  className="flex-1 md:flex-none px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow transition flex items-center justify-center gap-2"
+                  className="flex-1 md:flex-none px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow transition flex items-center justify-center gap-2 text-xs md:text-sm"
                 >
                   <i className="fa-solid fa-file-excel"></i>
                   <span>DOWNLOAD EXCEL</span>
@@ -172,15 +182,16 @@ export default function TerdataEKonseling() {
           </div>
 
           {hasSearched && (
-            <div className="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left text-slate-700">
+            <div className="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden w-full">
+              {/* Wrapper Tabel Khusus Agar Bisa Digeser (Scrollable) di Mobile */}
+              <div className="w-full max-w-[calc(100vw-1.5rem)] md:max-w-none overflow-x-auto">
+                <table className="w-full text-sm text-left text-slate-700 whitespace-nowrap">
                   <thead className="bg-slate-800 text-white uppercase text-xs">
                     <tr>
                       <th className="p-3 text-center">No</th>
-                      <th className="p-3">Tgl Konseling</th>
+                      <th className="p-3">Tanggal</th>
                       <th className="p-3">Nama Pasien</th>
-                      <th className="p-3">Dokter</th>
+                      <th className="p-3">Nama Dokter</th>
                       <th className="p-3">Diagnosa</th>
                       <th className="p-3 text-center">Aksi</th>
                     </tr>
@@ -194,7 +205,7 @@ export default function TerdataEKonseling() {
                       </tr>
                     ) : (
                       dataList.map((item, idx) => {
-                        const tglVal = item.tglKonseling || item.tgl || item.created_at;
+                        const tglVal = item.tglKonseling || item.tgl || item.tanggal || item.createdAt || item.created_at;
                         const namaPasienVal = item.namaPasien || item.nama || '-';
 
                         return (
@@ -295,7 +306,7 @@ export default function TerdataEKonseling() {
                 <td className="border border-black p-1.5 font-medium">Tanggal Lahir</td>
                 <td className="border border-black p-1.5">{formatDate(selectedItem.tglLahir)}</td>
                 <td className="border border-black p-1.5 font-medium">Tanggal Konseling</td>
-                <td className="border border-black p-1.5">{formatDate(selectedItem.tglKonseling || selectedItem.created_at)}</td>
+                <td className="border border-black p-1.5">{formatDate(selectedItem.tglKonseling || selectedItem.createdAt || selectedItem.created_at)}</td>
               </tr>
               <tr>
                 <td className="border border-black p-1.5 font-medium">Alamat Pasien</td>
@@ -312,7 +323,7 @@ export default function TerdataEKonseling() {
               </tr>
               <tr>
                 <td className="border border-black p-1.5 font-medium">Nama Dokter</td>
-                <td className="border border-black p-1.5">{selectedItem.namaDokter || '-'}</td>
+                <td className="border border-black p-1.5">{selectedItem.namaDokter || selectedItem.dokter || '-'}</td>
                 <td className="border border-black p-1.5 font-medium">Diagnosa</td>
                 <td className="border border-black p-1.5">{selectedItem.diagnosa || '-'}</td>
               </tr>
@@ -349,18 +360,33 @@ export default function TerdataEKonseling() {
             </tbody>
           </table>
 
-          {/* AREA TANDA TANGAN (SANGAT LUAS - LEGA UNTUK DITANDATANGANI) */}
+          {/* AREA TANDA TANGAN DENGAN QR CODE */}
           <div className="grid grid-cols-2 text-center mt-8 pt-4">
-            <div>
+            {/* Kolom Kiri: Pasien */}
+            <div className="flex flex-col items-center">
               <p className="font-semibold text-xs">Pasien</p>
-              <div className="h-28"></div> 
+              <div className="my-3 p-1 bg-white">
+                <QRCodeSVG
+                  value={`Validasi TTD Pasien: ${selectedItem.namaPasien || 'Pasien'} | Tgl Konseling: ${formatDate(selectedItem.tglKonseling || selectedItem.createdAt || selectedItem.created_at)} | UPTD Puskesmas Banyu Urip`}
+                  size={75}
+                  level="M"
+                />
+              </div>
               <p className="font-bold underline uppercase text-xs">
                 {selectedItem.namaPasien || 'Pasien'}
               </p>
             </div>
-            <div>
+
+            {/* Kolom Kanan: Apoteker Penanggung Jawab */}
+            <div className="flex flex-col items-center">
               <p className="font-semibold text-xs">Apoteker Penanggung Jawab</p>
-              <div className="h-28"></div> 
+              <div className="my-3 p-1 bg-white">
+                <QRCodeSVG
+                  value={`Ditandatangani secara elektronik oleh: ${selectedItem.apoteker || selectedItem.namaApoteker || 'Apoteker'} | UPTD Puskesmas Banyu Urip | ID Dokumen: ${selectedItem.id || '-'}`}
+                  size={75}
+                  level="M"
+                />
+              </div>
               <p className="font-bold underline uppercase text-xs">
                 {selectedItem.apoteker || selectedItem.namaApoteker || 'Apoteker'}
               </p>

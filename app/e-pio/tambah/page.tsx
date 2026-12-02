@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
-import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 
 export default function TambahEPIO() {
@@ -54,10 +53,12 @@ export default function TambahEPIO() {
           ? `Ya (${formData.usiaKehamilan} minggu)`
           : formData.kehamilan;
 
-      const { error } = await supabase.from('EPIO').insert([
-        {
-          id: crypto.randomUUID(),
-          // Kolom Baru & Kolom Lama diisi sekaligus agar terhindar dari error NULL
+      const res = await fetch('/api/e-pio', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
           noForm: formData.noForm || '-',
           no: formData.noForm || '-',
           tglPertanyaan: formData.tglPertanyaan,
@@ -97,11 +98,13 @@ export default function TambahEPIO() {
           tglJawab: formData.tglJawab,
           waktuJawab: formData.waktuJawab,
           metodeJawab: formData.metodeJawab,
-        },
-      ]);
+        }),
+      });
 
-      if (error) {
-        toast.error('Gagal menyimpan: ' + error.message, { id: toastId });
+      const result = await res.json();
+
+      if (!res.ok) {
+        toast.error('Gagal menyimpan: ' + (result.error || 'Terjadi kesalahan server'), { id: toastId });
       } else {
         toast.success('Data e-PIO berhasil disimpan!', { id: toastId });
         router.push('/e-pio/terdata');

@@ -1,37 +1,58 @@
-generator client {
+﻿generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
-// Tabel 1: Data e-Konseling
+model Profile {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  password   String
+  nama       String
+  role       String   @default("staff")
+  is_blocked Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
 model EKonseling {
-  id            String   @id @default(cuid())
-  namaPasien    String
-  jenisKelamin  String
-  tglLahir      DateTime?
-  tglKonseling  DateTime @default(now())
-  alamat        String?
-  namaDokter    String?
-  diagnosa      String?
-  resepObat     String?
-  riwayatAlergi String?
-  keluhan       String?
-  createdAt     DateTime @default(now())
+  id                 String   @id @default(uuid())
+  tanggal            String
+  nama_pasien        String
+  jenis_kelamin      String?
+  umur               String?
+  alamat             String?
+  no_hp              String?
+  nama_dokter        String?
+  diagnosa           String?
+  riwayat_penyakit   String?
+  riwayat_alergi     String?
+  nama_obat          String?
+  keluhan            String?
+  tindak_lanjut      String?
+  petugas            String?
+  user_id            String?
+  data_tambahan      Json?
+  createdAt          DateTime @default(now())
 }
 
-// Tabel 2: Data e-PIO
 model EPIO {
-  id               String   @id @default(cuid())
-  namaPenanya      String
-  noTelp           String?
-  metode           String
-  statusPenanya    String
-  pertanyaan       String
-  jawaban          String
-  apoteker         String?
-  waktuPenyampaian String
-  createdAt        DateTime @default(now())
+  id                 String   @id @default(uuid())
+  tanggal            String
+  jam                String?
+  metode             String?
+  nama_penanya       String
+  status_penanya     String?
+  no_hp              String?
+  jenis_pertanyaan   String?
+  uraian_pertanyaan  String?
+  jawaban            String?
+  referensi          String?
+  petugas            String?
+  user_id            String?
+  data_tambahan      Json?
+  createdAt          DateTime @default(now())
 }

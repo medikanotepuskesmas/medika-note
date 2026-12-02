@@ -1,8 +1,8 @@
 'use client';
 
+import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import Sidebar from '@/components/Sidebar';
-import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
 
@@ -14,15 +14,18 @@ export default function TerdataEPIO() {
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [printDateTime, setPrintDateTime] = useState<string>('');
 
-  // Fungsi Hapus Data (Khusus Admin / Pengelola Data)
+  // Fungsi Hapus Data (Via API Prisma / Railway)
   const handleDeleteItem = async (id: string, namaPenanya: string) => {
     if (!confirm(`Apakah Anda yakin ingin menghapus data e-PIO penanya "${namaPenanya}"?`)) return;
 
     try {
-      const { error } = await supabase.from('EPIO').delete().eq('id', id);
+      const res = await fetch(`/api/e-pio?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const result = await res.json();
 
-      if (error) {
-        toast.error('Gagal menghapus data: ' + error.message);
+      if (!res.ok) {
+        toast.error('Gagal menghapus data: ' + (result.error || 'Terjadi kesalahan server'));
       } else {
         toast.success('Data e-PIO berhasil dihapus!');
         setDataList(dataList.filter((item) => item.id !== id));
@@ -32,29 +35,32 @@ export default function TerdataEPIO() {
     }
   };
 
-  // Ambil Data Sesuai Filter Tanggal
+  // Ambil Data Sesuai Filter Tanggal (Via API Prisma / Railway)
   const handleViewData = async () => {
     setLoading(true);
     setHasSearched(true);
 
     try {
-      const { data, error } = await supabase.from('EPIO').select('*');
+      const res = await fetch('/api/e-pio');
+      const data = await res.json();
 
-      if (error) {
-        toast.error('Gagal mengambil data: ' + error.message);
+      if (!res.ok) {
+        toast.error('Gagal mengambil data: ' + (data.error || 'Terjadi kesalahan server'));
       } else {
-        let result = data || [];
+        let result = Array.isArray(data) ? data : data.data || [];
 
         if (startDate) {
-          result = result.filter((item) => {
-            const itemDate = item.tglPertanyaan || item.tgl || item.tanggal || item.created_at;
-            return itemDate && itemDate >= startDate;
+          result = result.filter((item: any) => {
+            const itemDate = item.tglPertanyaan || item.tgl || item.tanggal || item.createdAt || item.created_at;
+            if (!itemDate) return false;
+            const formattedItemDate = new Date(itemDate).toISOString().split('T')[0];
+            return formattedItemDate >= startDate;
           });
         }
 
-        result.sort((a, b) => {
-          const dateA = new Date(a.tglPertanyaan || a.tgl || a.tanggal || a.created_at || 0).getTime();
-          const dateB = new Date(b.tglPertanyaan || b.tgl || b.tanggal || b.created_at || 0).getTime();
+        result.sort((a: any, b: any) => {
+          const dateA = new Date(a.tglPertanyaan || a.tgl || a.tanggal || a.createdAt || a.created_at || 0).getTime();
+          const dateB = new Date(b.tglPertanyaan || b.tgl || b.tanggal || b.createdAt || b.created_at || 0).getTime();
           return dateB - dateA;
         });
 
@@ -93,10 +99,14 @@ export default function TerdataEPIO() {
     return `${datePart}, ${hours}:${minutesStr} ${ampm}`;
   };
 
-  // Fungsi Cetak Individual
+  // Fungsi Cetak Individual dengan Nama File Otomatis
   const handlePrintIndividual = (item: any) => {
     setSelectedItem(item);
     setPrintDateTime(getCurrentFormattedDateTime());
+
+    const namaPenanya = (item.namaPenanya || item.nama || item.penanya || 'Penanya').replace(/[^a-zA-Z0-9]/g, '_');
+    document.title = `${namaPenanya}_E-PIO`;
+
     setTimeout(() => {
       window.print();
     }, 300);
@@ -115,9 +125,10 @@ export default function TerdataEPIO() {
   // Helper Format Waktu Jam
   const formatTime = (item: any) => {
     if (item.waktu) return item.waktu;
-    if (item.created_at) {
+    const rawDate = item.createdAt || item.created_at;
+    if (rawDate) {
       try {
-        return new Date(item.created_at).toLocaleTimeString('id-ID', {
+        return new Date(rawDate).toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
         });
@@ -145,18 +156,18 @@ export default function TerdataEPIO() {
       `}</style>
 
       {/* 1. LAYOUT WEBSITE (Disembunyikan Total Saat Mode Print) */}
-      <div className="flex min-h-screen bg-slate-100 print:hidden">
+      <div className="flex flex-col md:flex-row min-h-screen bg-slate-100 overflow-x-hidden print:hidden">
         <Sidebar />
 
-        <main className="flex-1 p-4 pt-24 md:p-8 max-w-6xl mx-auto space-y-6">
-          <div className="bg-white rounded-xl shadow-md p-6 border border-slate-200">
-            <h1 className="text-xl font-bold text-slate-800 mb-4 border-b border-slate-100 pb-3">
+        <main className="flex-1 p-3 pt-20 md:p-8 w-full max-w-full md:max-w-6xl mx-auto space-y-6 box-border">
+          <div className="bg-white rounded-xl shadow-md p-4 md:p-6 border border-slate-200 w-full">
+            <h1 className="text-lg md:text-xl font-bold text-slate-800 mb-4 border-b border-slate-100 pb-3">
               Rekapitulasi Data e-PIO (Pelayanan Informasi Obat)
             </h1>
 
             <div className="flex flex-col md:flex-row items-end justify-between gap-4">
               <div className="w-full md:w-1/3">
-                <label className="block text-sm font-semibold mb-1 text-slate-700">
+                <label className="block text-xs md:text-sm font-semibold mb-1 text-slate-700">
                   Mulai Tgl
                 </label>
                 <input
@@ -171,7 +182,7 @@ export default function TerdataEPIO() {
                 <button
                   onClick={handleViewData}
                   disabled={loading}
-                  className="flex-1 md:flex-none px-6 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-md shadow transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex-1 md:flex-none px-5 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-md shadow transition disabled:opacity-50 flex items-center justify-center gap-2 text-xs md:text-sm"
                 >
                   <i className="fa-solid fa-eye"></i>
                   <span>{loading ? 'Memuat...' : 'VIEW'}</span>
@@ -179,7 +190,7 @@ export default function TerdataEPIO() {
 
                 <button
                   onClick={handleDownloadExcel}
-                  className="flex-1 md:flex-none px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow transition flex items-center justify-center gap-2"
+                  className="flex-1 md:flex-none px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shadow transition flex items-center justify-center gap-2 text-xs md:text-sm"
                 >
                   <i className="fa-solid fa-file-excel"></i>
                   <span>DOWNLOAD EXCEL</span>
@@ -189,9 +200,10 @@ export default function TerdataEPIO() {
           </div>
 
           {hasSearched && (
-            <div className="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left text-slate-700">
+            <div className="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden w-full">
+              {/* Wrapper Tabel Khusus Agar Bisa Digeser (Scrollable) di Mobile */}
+              <div className="w-full max-w-[calc(100vw-1.5rem)] md:max-w-none overflow-x-auto">
+                <table className="w-full text-sm text-left text-slate-700 whitespace-nowrap">
                   <thead className="bg-slate-800 text-white uppercase text-xs">
                     <tr>
                       <th className="p-3 text-center">No</th>
@@ -212,7 +224,7 @@ export default function TerdataEPIO() {
                       </tr>
                     ) : (
                       dataList.map((item, idx) => {
-                        const tglVal = item.tglPertanyaan || item.tgl || item.tanggal || item.created_at;
+                        const tglVal = item.tglPertanyaan || item.tgl || item.tanggal || item.createdAt || item.created_at;
                         const penanyaVal = item.namaPenanya || item.nama || item.penanya || '-';
                         const statusVal = item.statusPenanya || item.status || '-';
                         const jenisVal = item.jenisPertanyaan || item.jenis || '-';
@@ -269,6 +281,9 @@ export default function TerdataEPIO() {
               src="/logo-surabaya.png"
               alt="Logo Surabaya"
               className="absolute left-2 top-1 h-16 w-auto object-contain"
+              onError={(e: any) => {
+                e.target.src = 'https://upload.wikimedia.org/wikipedia/commons/b/b2/City_of_Surabaya_Logo.svg';
+              }}
             />
 
             <div className="text-center">
@@ -300,7 +315,7 @@ export default function TerdataEPIO() {
               <tr>
                 <td className="border border-black p-1.5" colSpan={4}>
                   <strong>No:</strong> {selectedItem.noForm || selectedItem.no || selectedItem.id?.slice(0, 6) || '-'} &nbsp;&nbsp;&nbsp;&nbsp;
-                  <strong>Tanggal:</strong> {formatDate(selectedItem.tglPertanyaan || selectedItem.tgl || selectedItem.tanggal || selectedItem.created_at)} &nbsp;&nbsp;&nbsp;&nbsp;
+                  <strong>Tanggal:</strong> {formatDate(selectedItem.tglPertanyaan || selectedItem.tgl || selectedItem.tanggal || selectedItem.createdAt || selectedItem.created_at)} &nbsp;&nbsp;&nbsp;&nbsp;
                   <strong>Waktu:</strong> {formatTime(selectedItem)} WIB &nbsp;&nbsp;&nbsp;&nbsp;
                   <strong>Metode:</strong> {selectedItem.metodePenyampaian || selectedItem.metode || 'Lisan'}
                 </td>
@@ -416,7 +431,7 @@ export default function TerdataEPIO() {
                     7. Apoteker yang menjawab: {selectedItem.apoteker || selectedItem.penanggungJawab || selectedItem.petugas || '-'}
                   </p>
                   <p>
-                    <strong>Tanggal:</strong> {formatDate(selectedItem.tglJawab || selectedItem.tglPertanyaan || selectedItem.created_at)} &nbsp;&nbsp;&nbsp;&nbsp;
+                    <strong>Tanggal:</strong> {formatDate(selectedItem.tglJawab || selectedItem.tglPertanyaan || selectedItem.createdAt || selectedItem.created_at)} &nbsp;&nbsp;&nbsp;&nbsp;
                     <strong>Waktu:</strong> {selectedItem.waktuJawab || formatTime(selectedItem)} WIB &nbsp;&nbsp;&nbsp;&nbsp;
                     <strong>Metode Jawaban:</strong> {selectedItem.metodeJawab || selectedItem.metodePenyampaian || 'Lisan'}
                   </p>
@@ -425,8 +440,25 @@ export default function TerdataEPIO() {
             </tbody>
           </table>
 
+          {/* AREA VALIDASI TANDA TANGAN QR CODE APOTEKER */}
+          <div className="flex justify-end mt-3 pr-4">
+            <div className="flex flex-col items-center text-center">
+              <p className="font-semibold text-[11px]">Apoteker Penanggung Jawab</p>
+              <div className="my-1.5 p-1 bg-white">
+                <QRCodeSVG
+                  value={`Ditandatangani secara elektronik oleh: ${selectedItem.apoteker || selectedItem.penanggungJawab || selectedItem.petugas || 'Apoteker'} | UPTD Puskesmas Banyu Urip | Form e-PIO: ${selectedItem.noForm || selectedItem.no || selectedItem.id || '-'}`}
+                  size={68}
+                  level="M"
+                />
+              </div>
+              <p className="font-bold underline uppercase text-[11px]">
+                {selectedItem.apoteker || selectedItem.penanggungJawab || selectedItem.petugas || 'APOTEKER'}
+              </p>
+            </div>
+          </div>
+
           {/* KETERANGAN TANGGAL CETAK REALTIME */}
-          <div className="text-right text-[10px] text-slate-700 italic mt-1">
+          <div className="text-right text-[10px] text-slate-700 italic mt-2">
             Tanggal Cetak: {printDateTime}
           </div>
         </div>

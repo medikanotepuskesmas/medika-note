@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
-import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 
 export default function TambahEKonseling() {
@@ -19,7 +18,7 @@ export default function TambahEKonseling() {
     namaDokter: '',
     diagnosa: '',
     namaObat: '',
-    riwayatAlergi: '', // BERSIIH/KOSONG TOTAL
+    riwayatAlergi: '',
     pernahKonseling: 'Tidak',
     konselingSebelumnya: '',
     keluhanPasien: '',
@@ -40,9 +39,12 @@ export default function TambahEKonseling() {
     const toastId = toast.loading('Menyimpan data e-Konseling...');
 
     try {
-      const { error } = await supabase.from('EKonseling').insert([
-        {
-          id: crypto.randomUUID(),
+      const res = await fetch('/api/e-konseling', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
           namaPasien: formData.namaPasien,
           jenisKelamin: formData.jenisKelamin,
           tglLahir: formData.tglLahir || null,
@@ -58,11 +60,13 @@ export default function TambahEKonseling() {
           tindakLanjut: formData.tindakLanjut || '-',
           apoteker: formData.apoteker || '-',
           namaApoteker: formData.apoteker || '-',
-        },
-      ]);
+        }),
+      });
 
-      if (error) {
-        toast.error('Gagal menyimpan: ' + error.message, { id: toastId });
+      const result = await res.json();
+
+      if (!res.ok) {
+        toast.error('Gagal menyimpan: ' + (result.error || 'Terjadi kesalahan server'), { id: toastId });
       } else {
         toast.success('Data e-Konseling berhasil disimpan!', { id: toastId });
         router.push('/e-konseling/terdata');
