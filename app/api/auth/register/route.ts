@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { sendActivationEmail } from '@/lib/mailer';
 import crypto from 'crypto';
 
 function hashPassword(password: string): string {
@@ -28,13 +29,17 @@ export async function POST(req: Request) {
 
     if (existingUser) {
       return NextResponse.json(
-        { error: 'Email ini sudah terdaftar! Silakan gunakan email lain atau Login.' },
+        { error: 'Email ini sudah terdaftar! Silakan cek email aktivasi atau Login.' },
         { status: 409 }
       );
     }
 
     const totalUsers = await prisma.profile.count();
     const assignedRole = totalUsers === 0 ? 'admin' : role || 'staff';
+
+    // Generate token aktivasi berlaku 24 jam
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     const newUser = await prisma.profile.create({
       data: {
@@ -43,13 +48,28 @@ export async function POST(req: Request) {
         password: hashPassword(password),
         role: assignedRole,
         is_blocked: false,
+        email_verified: false,
+        verification_token: verificationToken,
+        verification_expires: verificationExpires,
       },
     });
 
-    const { password: _, ...safeUser } = newUser;
+    try {
+      await sendActivationEmail(normalizedEmail, nama.trim(), verificationToken);
+    } catch (mailError) {
+      // Hapus user jika email gagal terkirim agar user bisa mendaftar ulang
+      await prisma.profile.delete({ where: { id: newUser.id } });
+      console.error('SMTP Error:', mailError);
+      return NextResponse.json(
+        { error: 'Gagal mengirim email aktivasi. Pastikan alamat email valid dan konfigurasi SMTP benar.' },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json(
-      { message: 'Registrasi berhasil!', user: safeUser },
+      {
+        message: 'Registrasi berhasil! Silakan cek kotak masuk (atau folder Spam) email Anda untuk aktivasi akun.',
+      },
       { status: 201 }
     );
   } catch (error: unknown) {

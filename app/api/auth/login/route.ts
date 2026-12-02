@@ -42,6 +42,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!user.email_verified) {
+      return NextResponse.json(
+        { error: 'Akun Anda belum aktif. Silakan buka email Anda dan klik tautan aktivasi terlebih dahulu.' },
+        { status: 403 }
+      );
+    }
+
     const { password: _, ...safeUser } = user;
 
     return NextResponse.json(
