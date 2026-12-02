@@ -1,17 +1,17 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
     const users = await prisma.profile.findMany({
-      orderBy: { createdAt: 'desc' },
+      orderBy: { created_at: 'desc' },
       select: {
         id: true,
         email: true,
         nama: true,
         role: true,
         is_blocked: true,
-        createdAt: true,
+        created_at: true,
       },
     });
     return NextResponse.json({ users }, { status: 200 });
