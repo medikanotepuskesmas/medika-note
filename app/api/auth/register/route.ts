@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendActivationEmail } from '@/lib/mailer';
 import crypto from 'crypto';
@@ -37,7 +37,6 @@ export async function POST(req: Request) {
     const totalUsers = await prisma.profile.count();
     const assignedRole = totalUsers === 0 ? 'admin' : role || 'staff';
 
-    // Generate token aktivasi berlaku 24 jam
     const verificationToken = crypto.randomBytes(32).toString('hex');
     const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -56,12 +55,12 @@ export async function POST(req: Request) {
 
     try {
       await sendActivationEmail(normalizedEmail, nama.trim(), verificationToken);
-    } catch (mailError) {
-      // Hapus user jika email gagal terkirim agar user bisa mendaftar ulang
+    } catch (mailError: unknown) {
       await prisma.profile.delete({ where: { id: newUser.id } });
+      const detail = mailError instanceof Error ? mailError.message : 'SMTP Error';
       console.error('SMTP Error:', mailError);
       return NextResponse.json(
-        { error: 'Gagal mengirim email aktivasi. Pastikan alamat email valid dan konfigurasi SMTP benar.' },
+        { error: `Gagal mengirim email aktivasi (${detail})` },
         { status: 500 }
       );
     }
