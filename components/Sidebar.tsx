@@ -156,8 +156,8 @@ export default function Sidebar() {
                   <span
                     className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                       pathname === '/'
-                        ? 'bg-teal-500/20 text-teal-300'
-                        : 'bg-white/5 text-slate-400 group-hover:text-white'
+                        ? 'bg-white/5 text-slate-400 group-hover:text-white'
+                        : 'bg-teal-500/20 text-teal-300'
                     }`}
                   >
                     <i className="fa-solid fa-house text-[11px]"></i>
